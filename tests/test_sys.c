@@ -1,3 +1,4 @@
+#include "../src/kernel/kernel_internal.h"
 #include <malloc.h>
 
 void test_sys_hwmemset(TestContext *ctx) {
@@ -61,4 +62,28 @@ void test_sys_hwmemset_uncached(TestContext *ctx) {
             }
         }
     }
+}
+
+void test_sys_main_stack_size(TestContext *ctx) {
+    // The test ROM sets no __main_stack_size: the default, 64 KiB
+    const uint32_t size = sys_main_stack_size();
+    ASSERT_EQUAL_HEX(size, 0x10000, "the main stack isn't 64 KiB by default");
+
+    // This frame is on it, below the top of RAM
+    const uintptr_t top = KSEG0_START_ADDR + get_memory_size();
+    const uintptr_t sp = (uintptr_t)__builtin_frame_address(0);
+    ASSERT(sp < top && sp >= top - size, "this frame (%08lx) isn't on the main stack [%08lx, %08lx)",
+        (unsigned long)sp, (unsigned long)(top - size), (unsigned long)top);
+
+    // The heap ends where it starts
+    heap_stats_t stats;
+    sys_get_heap_stats(&stats);
+    ASSERT_EQUAL_HEX((uintptr_t)HEAP_START_ADDR + stats.total, top - size, "the heap doesn't end at the main stack");
+
+    // The kernel's main thread runs on the same stack
+    kernel_init();
+    DEFER(kernel_close());
+    kthread_t *th = kthread_current();
+    ASSERT_EQUAL_HEX((uint32_t)th->stack_size, size, "the main thread's stack size isn't the main stack's");
+    ASSERT_EQUAL_HEX((uintptr_t)th->stack, top - size, "the main thread's stack isn't at the top of RAM");
 }

@@ -192,8 +192,15 @@ SECTIONS {
     end = .;
 }
 
+/* The main thread's stack, at the top of RAM: its size. A program may set its
+   own at link time (a multiple of 16, at least 4 KiB), for example with
+   -Wl,--defsym=__main_stack_size=0xC000, or in a linker script of its own;
+   the heap stops below it (system.c) and the kernel's main thread runs on it
+   (kernel.c). */
+PROVIDE(__main_stack_size = 0x10000);
+
 /* Give an assert for a too huge binary. The maximum allowed size here is 8 MiB,
    minus the space for the stack and the initial low memory section. 
    Notice the exact size doesn't matter much: we want to detect mistakes that
    would be much harder to find at runtime when no heap is available... */
-ASSERT(end - __text_start <= 8*1024*1024 - 64*1024 - 1024, "ERROR: the generated ELF is too big for N64 memory")
+ASSERT(end - __text_start <= 8*1024*1024 - __main_stack_size - 1024, "ERROR: the generated ELF is too big for N64 memory")

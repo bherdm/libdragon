@@ -3,6 +3,7 @@
  * @author Giovanni Bajo <giovannibajo@gmail.com>
  */
 #include "kernel.h"
+#include "n64sys.h"
 #include "kernel_internal.h"
 #include "ktls_internal.h"
 #include "backtrace_internal.h"
@@ -418,7 +419,11 @@ kthread_t* kernel_init(void)
 	memset(&th_main, 0, sizeof(th_main));
 	th_main.pri = 0;
 	th_main.name = "main";
-	th_main.stack_size = 0x10000; // see STACK_SIZE in system.c
+	const uint32_t main_stack_size = sys_main_stack_size(); // n64.ld's __main_stack_size
+	assertf(main_stack_size % 16 == 0 && main_stack_size >= 4096,
+		"the main stack's size (__main_stack_size) must be a multiple of 16, at least 4 KiB: 0x%lx",
+		(unsigned long)main_stack_size);
+	th_main.stack_size = main_stack_size;
 	th_main.flags = TH_FLAG_DETACHED; // main thread cannot be joined
 	th_main.tp_value = __tls_base+TP_OFFSET;
     
@@ -426,9 +431,7 @@ kthread_t* kernel_init(void)
 	th_main.tls.reent_ptr = _REENT;
 	#endif
 
-	// NOTE: keep this in sync with system.c
-	const int STACK_SIZE = 0x10000;
-	th_main.stack = (char*)0x80000000 + __boot_memsize - STACK_SIZE;
+	th_main.stack = (char*)0x80000000 + __boot_memsize - main_stack_size;
 
 	uint64_t *s = (uint64_t*)th_main.stack;
 	for (int i=0;i<STACK_GUARD/8;i++)

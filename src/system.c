@@ -53,8 +53,19 @@
  * call that tries to allocate data will not allocate within this range.
  * However, there is no guarantee that user code won't blow the stack and
  * cause heap corruption.  Use this as loose protection at best.
+ *
+ * It's the linker symbol __main_stack_size, 64 KiB unless the program sets its
+ * own at link time (n64.ld).
  */
-#define STACK_SIZE 0x10000
+#define STACK_SIZE ((uint32_t)(uintptr_t)__main_stack_size)
+
+/** @brief The main thread's stack size, set at link time (n64.ld) */
+extern char __main_stack_size[];
+
+uint32_t sys_main_stack_size(void)
+{
+    return STACK_SIZE;
+}
 
 
 /** Total Size of the heap */

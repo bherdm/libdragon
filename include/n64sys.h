@@ -573,6 +573,17 @@ typedef struct {
 } heap_stats_t;
 
 /**
+ * @brief The main thread's stack size, in bytes
+ *
+ * The main thread's stack lies at the top of RAM, and the heap stops below it.
+ * It's 64 KiB unless the program sets the linker symbol __main_stack_size at
+ * link time (n64.ld provides it): a multiple of 16, at least 4 KiB, for example
+ * with `-Wl,--defsym=__main_stack_size=0xC000` in the program's LDFLAGS.
+ */
+LIBDRAGON_PREVIEW_SYM
+uint32_t sys_main_stack_size(void);
+
+/**
  * @brief Return information about memory usage of the heap
  *
  * The fragmentation factor is computed from newlib's malloc arena as
