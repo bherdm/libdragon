@@ -221,6 +221,7 @@ int assert_equal_mem(TestContext *ctx, const char *file, int line, const uint8_t
 #include "test_rdpq_tri.c"
 #include "test_rdpq_tex.c"
 #include "test_rdpq_attach.c"
+#include "test_display.c"
 #include "test_rdpq_sprite.c"
 #include "test_rdpq_mat.c"
 #include "test_mpeg1.c"
@@ -406,6 +407,7 @@ static const struct Testsuite
 	TEST_FUNC(test_rdpq_text_printf_large_buf,    0, TEST_FLAGS_NO_BENCHMARK),
 	TEST_FUNC(test_rdpq_attach_clear,             0, TEST_FLAGS_NO_BENCHMARK),
 	TEST_FUNC(test_rdpq_attach_stack,             0, TEST_FLAGS_NO_BENCHMARK),
+	TEST_FUNC(test_display_free_zbuf,              0, TEST_FLAGS_NO_BENCHMARK),
 	TEST_FUNC(test_rdpq_tex_upload,            0, TEST_FLAGS_NO_BENCHMARK),
 	TEST_FUNC(test_rdpq_tex_upload_multi,      0, TEST_FLAGS_NO_BENCHMARK),
 	TEST_FUNC(test_rdpq_tex_can_upload,        0, TEST_FLAGS_NO_BENCHMARK),

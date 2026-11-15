@@ -408,6 +408,29 @@ LIBDRAGON_PREVIEW_API
 surface_t* display_get_zbuf(void);
 
 /**
+ * @brief Free the Z-buffer #display_get_zbuf allocated, keeping the display open
+ * @preview
+ *
+ * A program that draws with depth only some of the time can give the Z-buffer's
+ * memory back while it doesn't, without closing the display (which would also
+ * blank the screen and free the framebuffers). The next call to
+ * #display_get_zbuf allocates it again. It does nothing if no Z-buffer is
+ * allocated.
+ *
+ * The caller must make sure nothing still uses the Z-buffer: no RDP command
+ * still reading or writing it (for instance, call #rspq_wait first), and no
+ * surface it was attached to still attached.
+ *
+ * The Z-buffer is allocated from the top of the heap, which is a stack: it is
+ * freed correctly only if nothing else has been allocated from the top of the
+ * heap since it, and is still allocated (libdragon's own scratch allocations,
+ * such as the temporary memory dlopen uses, are taken from there and given
+ * back before they return).
+ */
+LIBDRAGON_PREVIEW_API
+void display_free_zbuf(void);
+
+/**
  * @brief Get the currently configured width of the display in pixels
  */
 uint32_t display_get_width(void);

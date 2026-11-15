@@ -528,15 +528,7 @@ void display_close()
     display_queue_count = 0;
     pending_vi_frames_left = -1;
 
-    if (surf_zbuf.buffer)
-    {
-        surface_free(&surf_zbuf);
-        memset(&surf_zbuf_view, 0, sizeof(surf_zbuf_view));
-        if (zbuf_sbrk_top) {
-            sbrk_top(-(int)(__alloc_width * __alloc_height * 2));
-            zbuf_sbrk_top = false;
-        }
-    }
+    display_free_zbuf();
 
     // Blank the image and wait until it actually happens, before
     // freeing the buffers.
@@ -626,6 +618,19 @@ surface_t* display_get(void)
          kirq_wait(&kirq);
     }
     return disp;
+}
+
+void display_free_zbuf(void)
+{
+    if (surf_zbuf.buffer)
+    {
+        surface_free(&surf_zbuf);
+        memset(&surf_zbuf_view, 0, sizeof(surf_zbuf_view));
+        if (zbuf_sbrk_top) {
+            sbrk_top(-(int)(__alloc_width * __alloc_height * 2));
+            zbuf_sbrk_top = false;
+        }
+    }
 }
 
 surface_t* display_get_zbuf(void)
