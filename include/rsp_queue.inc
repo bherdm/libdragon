@@ -829,6 +829,13 @@ RSPQCmd_RdpSetBuffer:
     #    the RDP is idle, to workaround a hardware bug. RDPQ_SYNCFULL_ONGOING
     #    contains DP_STATUS_BUSY if a SYNC_FULL is ongoing, or 0 otherwise. SO
     #    it can be OR'd with DP_STATUS_END_VALID.
+    #    DP_STATUS_BUSY falling is not enough, though: releasing the commands
+    #    held behind the SYNC_FULL (the DP_END write below) the instant it fell
+    #    could stop the RDP's command DMA a few commands later, for good, with
+    #    the pipe idle. So first wait for the CPU to have taken the SYNC_FULL's
+    #    interrupt (SP_STATUS_SIG_RDPSYNCFULL clear), as RDPQCmd_SyncFull does
+    #    before it sends the next one. That signal is DP_STATUS_BUSY << 2, so
+    #    the mask is RDPQ_SYNCFULL_ONGOING shifted: 0 waits for nothing.
     # 2) If the buffer that we are going to schedule is the same as the current
     #    one, it would be risky to put it pending: be it a static or dynamic buffer,
     #    the RSP might write to it new data, while the RDP is still reading the
@@ -840,10 +847,15 @@ RSPQCmd_RdpSetBuffer:
     #       modified by the RSP during the block executio.
     #    In this case we wait for DP_STATUS_DMA_BUSY=0 which happens when the
     #    RDP DMA is finished.
+#if SP_STATUS_SIG_RDPSYNCFULL != (DP_STATUS_BUSY << 2)
+#error "RSPQCmd_RdpSetBuffer finds SP_STATUS_SIG_RDPSYNCFULL as DP_STATUS_BUSY << 2"
+#endif
+    lbu t3, %lo(RDPQ_SYNCFULL_ONGOING)
     bne t0, a1, 1f
-     lbu t3, %lo(RDPQ_SYNCFULL_ONGOING)
+     sll t2, t3, 2
     ori t3, DP_STATUS_DMA_BUSY
-1:  ori t3, DP_STATUS_END_VALID
+1:  jal SpStatusWait
+     ori t3, DP_STATUS_END_VALID
 
 RSPQCmd_RdpSetBuffer_RdpWait:
     mfc0 t2, COP0_DP_STATUS
