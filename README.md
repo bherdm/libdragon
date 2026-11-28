@@ -13,8 +13,22 @@ bherdm
 
 ## Changes in this fork
 
-- Multithreading kernel fixes
+- Multithreading kernel and timer fixes
 - Crash and debug output fixes
+- Graphics fixes
+    - A picture's first and last columns reach the screen
+    - No RDP hang behind a full sync
+- Smaller programs
+    - Opt-in flashcarts
+    - One printf engine
+    - Assert texts in ROM
+    - RDP buffer size
+    - No C++ exception frames unless used
+    - FAT times without scanf
+- Display memory
+    - Framebuffer reuse
+    - Z-buffer freeing
+- SC64 USB host detection
 - BlueRetroForever API
     - Pairing and disconnecting
     - Status
