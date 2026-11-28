@@ -373,20 +373,61 @@ void vi_write_masked(volatile uint32_t *reg, uint32_t wmask, uint32_t value)
     vi_write_idx_masked(VI_TO_INDEX(reg), wmask, value);
 }
 
+/*
+ * The VI's lead-in and tail. The VI blanks the first VI_H_LEAD dots of every line
+ * after H_START, and the last VI_H_TAIL dots before H_END, while its framebuffer
+ * fetch already runs from H_START. Left as is, a picture loses its first
+ * 8 x X_SCALE columns (four at 320 pixels over 640 dots) and its last 7 x X_SCALE.
+ *
+ * So the output area this module is given (vi_set_output, vi_set_borders and the
+ * rest) is the visible one. H_VIDEO opens VI_H_LEAD dots before it and VI_H_TAIL
+ * after it, never into the colour burst, and the fetch starts as many pixels early
+ * as the lead-in's dots take: VI_ORIGIN moves back by whole 8-byte steps and
+ * X_SCALE's offset covers the rest, so the first visible dot shows column 0. Where
+ * H_START falls before the start of the scanout, the VI doesn't blank, and the
+ * same mapping holds.
+ */
+#define VI_H_LEAD   8   ///< Dots blanked after H_START
+#define VI_H_TAIL   7   ///< Dots blanked before H_END
+static int out_x0, out_x1;          ///< The visible horizontal area, as set
+static int out_lead;                ///< Dots H_VIDEO opens before it
+static uint32_t origin_asked;       ///< The framebuffer's address, as given to vi_set_origin
+
+/** @brief Start the fetch early by the pixels the lead-in's dots take (see VI_H_LEAD). */
+static void __update_fetch(void)
+{
+    if (!origin_asked) return;
+    int bpp_bytes = (vi_read(VI_CTRL) & VI_CTRL_TYPE) == VI_CTRL_TYPE_32_BPP ? 4 : 2;
+    int step = 8 / bpp_bytes;                                   // pixels in the origin's 8-byte alignment
+    int ahead = out_lead * (vi_read(VI_X_SCALE) & 0xFFF);       // 2.10 pixels the lead-in fetches
+    int early = (ahead + step * 1024 - 1) / (step * 1024) * step;
+    vi_write_masked(VI_X_SCALE, 0xFFF << 16, (early * 1024 - ahead) << 16);
+    vi_write(VI_ORIGIN, origin_asked - early * bpp_bytes);
+}
+
 static void __get_output(int *x0, int *y0, int *x1, int *y1)
 {
-    uint32_t h_video = vi_read(VI_H_VIDEO);
     uint32_t v_video = vi_read(VI_V_VIDEO);
 
-    *x0 = h_video >> 16; *x1 = h_video & 0xFFFF;
+    *x0 = out_x0; *x1 = out_x1;
     *y0 = v_video >> 16; *y1 = v_video & 0xFFFF;
 }
 
 static void __set_output(int x0, int y0, int x1, int y1)
 {
+    int hx0 = x0, hx1 = x1;
+    if (x0 < x1) {   // an empty area (nothing displayed) stays empty
+        int bx0, by0, bx1, by1;
+        vi_get_output_bounds(&bx0, &by0, &bx1, &by1);
+        hx0 = MAX(x0 - VI_H_LEAD, MIN(x0, bx0));
+        hx1 = MIN(x1 + VI_H_TAIL, MAX(x1, bx1));
+    }
+    out_x0 = x0; out_x1 = x1; out_lead = x0 - hx0;
+
     vi_write_begin();
-    vi_write(VI_H_VIDEO, VI_H_VIDEO_SET(x0, x1));
+    vi_write(VI_H_VIDEO, VI_H_VIDEO_SET(hx0, hx1));
     vi_write(VI_V_VIDEO, VI_V_VIDEO_SET(y0, y1));
+    __update_fetch();
     vi_write_end();
 }
 
@@ -395,9 +436,11 @@ void vi_set_origin(void *buffer, int width, int bpp)
     assertf(PhysicalAddr(buffer) % 8 == 0, "Invalid VI buffer alignment: %p", buffer);
     assertf(bpp == 16 || bpp == 32, "Invalid VI buffer bpp: %d (must be 16 or 32)", bpp);
     vi_write_begin();
-    vi_write(VI_ORIGIN, PhysicalAddr(buffer));
     vi_write(VI_WIDTH, width);
     vi_write_masked(VI_CTRL, VI_CTRL_TYPE, bpp == 16 ? VI_CTRL_TYPE_16_BPP : VI_CTRL_TYPE_32_BPP);
+    origin_asked = PhysicalAddr(buffer);
+    vi_write(VI_ORIGIN, origin_asked);
+    __update_fetch();
     vi_write_end();
 }
 
@@ -414,6 +457,7 @@ void vi_set_xscale(float fb_width)
     int x0, y0, x1, y1;
     __get_output(&x0, &y0, &x1, &y1);
     vi_write_masked(VI_X_SCALE, 0xFFF, VI_X_SCALE_SET(fb_width, x1-x0));
+    __update_fetch();
 }
 
 void vi_set_yscale(float fb_height)
@@ -428,6 +472,7 @@ void vi_set_xscale_factor(float xfactor)
     int xscale = (int)((xfactor * 1024.0f) + 0.5f);
     assertf(xscale >= 0 && xscale <= 0xFFF, "xfactor out of range: %f", xfactor);
     vi_write_masked(VI_X_SCALE, 0xFFF, (int)((xfactor * 1024.0f) + 0.5f));
+    __update_fetch();
 }
 
 void vi_set_yscale_factor(float yfactor)
@@ -442,6 +487,7 @@ void vi_show(surface_t *fb)
     if (!fb) {
         vi_write_begin();
         vi_blank(true);
+        origin_asked = 0;
         vi_write(VI_ORIGIN, 0);
         vi_write(VI_WIDTH, 8);
         vi_write_end();

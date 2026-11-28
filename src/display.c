@@ -96,6 +96,26 @@ static float min_refresh_period_rounded;
 /** @brief True if we are applying the workaround for the VI bug on 320x16-bit unfiltered mode */
 static bool vi_bug_workaround = false;
 
+/**
+ * @brief Apply the workaround for the VI bug on 320x16-bit unfiltered mode.
+ *
+ * VI hits a rendering bug when HSTART < 128 && 16-bpp && X_SCALE <= 0x200, and
+ * resampling is disabled (see vi.c for this). HSTART < 128 is the default border
+ * configuration on NTSC. Since X_SCALE=0x200 means width=320 over the default
+ * area, which happens to be the most common resolution, let's apply a simple
+ * workaround. A X_SCALE of 0x201 will behave exactly like 0x200 would if it worked,
+ * and introduce zero rendering artifacts (without resampling, that is).
+ *
+ * It applies only to that exact scale: with borders, the scale is another, which
+ * 0x201 would replace. It goes through vi_set_xscale_factor, so that X_SCALE's
+ * offset (the VI's lead-in, see vi.c) is kept.
+ */
+static void vi_bug_workaround_apply(void)
+{
+    if ((vi_read(VI_X_SCALE) & 0xFFF) == 0x200)
+        vi_set_xscale_factor(0x201 / 1024.0f);
+}
+
 static void apply_display_vi_config(resolution_t res, bitdepth_t bit, gamma_t gamma, filter_options_t filters);
 
 /** @brief State for the Kalman filter */
@@ -243,7 +263,7 @@ static void __display_callback(void *arg)
         apply_display_vi_config(pending_res, pending_bit, pending_gamma, pending_filters);
     }
     vi_show(&surfaces[now_showing]);
-    if ( vi_bug_workaround ) vi_write(VI_X_SCALE, 0x201);
+    if ( vi_bug_workaround ) vi_bug_workaround_apply();
     vi_write_end();
 }
 
@@ -440,16 +460,7 @@ void display_init( resolution_t res, bitdepth_t bit, uint32_t num_buffers, gamma
     display_queue_tail = 0;
     display_queue_count = 0;
     vi_show(&surfaces[0]);
-    if (vi_bug_workaround) {
-        /* VI hits a rendering bug when HSTART < 128 && 16-bpp && X_SCALE <= 0x200,
-           and resampling is disabled (see vi.c for this). HSTART < 128 is the
-           default border configuration on NTSC. Since X_SCALE=0x200 means
-           width=320 which happens to be the most common resolution, let's apply
-           a simple workaround.
-           A X_SCALE of 0x201 will behave exactly like 0x200 would if it worked,
-           and introduce zero rendering artifacts (without resampling, that is). */
-        vi_write(VI_X_SCALE, 0x201);
-    }
+    if (vi_bug_workaround) vi_bug_workaround_apply();
 
     /* Calculate actual refresh rate for this configuration */
     refresh_rate = vi_get_refresh_rate();
