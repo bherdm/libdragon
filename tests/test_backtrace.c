@@ -1,6 +1,8 @@
 #include "backtrace.h"
 #include "../src/backtrace_internal.h"
+#include "../src/symtable_internal.h"
 #include <alloca.h>
+#include <stdalign.h>
 
 #define NOINLINE static __attribute__((noinline,used))
 #define STACK_FRAME(n)   volatile char __stackframe[n] = {0}; (void)__stackframe;
@@ -76,6 +78,22 @@ NOINLINE int btt_h1(void) { STACK_FRAME(1024); return btt_h2()+1;  }
 
 NOINLINE int btt_i2(void) { STACK_FRAME(1024); return bt_misaligned_func_ptr() + 1; }
 NOINLINE int btt_i1(void) { STACK_FRAME(1024); return btt_i2()+1;  }
+
+// A function whose symbols fill more than a symbol table chunk: n64sym records each
+// call, and starts a new chunk wherever one fills, so a chunk starts inside it.
+#define BTT_LONG_CALLS 1024
+void *btt_long_ra[BTT_LONG_CALLS];
+int btt_long_n;
+NOINLINE void btt_long_call(void) { btt_long_ra[btt_long_n++] = __builtin_return_address(0); }
+#define BTT_CALL4   btt_long_call(); btt_long_call(); btt_long_call(); btt_long_call();
+#define BTT_CALL64  BTT_CALL4 BTT_CALL4 BTT_CALL4 BTT_CALL4 BTT_CALL4 BTT_CALL4 BTT_CALL4 BTT_CALL4 \
+                    BTT_CALL4 BTT_CALL4 BTT_CALL4 BTT_CALL4 BTT_CALL4 BTT_CALL4 BTT_CALL4 BTT_CALL4
+NOINLINE int btt_long(void)
+{
+    BTT_CALL64 BTT_CALL64 BTT_CALL64 BTT_CALL64 BTT_CALL64 BTT_CALL64 BTT_CALL64 BTT_CALL64
+    BTT_CALL64 BTT_CALL64 BTT_CALL64 BTT_CALL64 BTT_CALL64 BTT_CALL64 BTT_CALL64 BTT_CALL64
+    return btt_long_n;  // not a tail call: every return address is inside btt_long
+}
 
 void btt_start(TestContext *ctx, int (*func)(void), const char *expected[])
 {
@@ -159,6 +177,42 @@ void test_backtrace_invalidptr(TestContext *ctx)
         "btt_end", "btt_crash_handler", "__onCriticalException", "<EXCEPTION HANDLER>", "<INVALID ADDRESS>", "btt_i2", "btt_i1", "btt_start", NULL
     });
     if (ctx->result == TEST_FAILED) return;
+}
+
+void test_backtrace_chunk_in_function(TestContext *ctx)
+{
+    // Addresses inside a function that starts in an earlier symbol table chunk
+    btt_long_n = 0;
+    ASSERT_EQUAL_SIGNED(btt_long(), BTT_LONG_CALLS, "not every call ran");
+    uint32_t first = (uint32_t)btt_long_ra[0], last = (uint32_t)btt_long_ra[BTT_LONG_CALLS-1];
+
+    symtable_header_t symt = symt_open(btt_long_ra[0]);
+    ASSERT(symt.head[0], "no symbol table");
+    int inside = 0;
+    for (uint32_t i = 0; i < symt.num_chunks; i++) {
+        uint32_t alignas(16) chunk[4];
+        data_cache_hit_writeback_invalidate(chunk, sizeof(chunk));
+        dma_read(chunk, symt.rom_offset + symt.chunk_idx_off + i * 8, 8);
+        if (chunk[0] > first && chunk[0] < last) inside++;
+    }
+    ASSERT(inside > 0, "no chunk starts inside btt_long (0x%08lx..0x%08lx)", first, last);
+
+    // Each call's delay slot has no symbol of its own: the lookup names the function
+    // containing it, and its offset from the function's start
+    static void *addrs[BTT_LONG_CALLS / 8];
+    for (int i = 0; i < BTT_LONG_CALLS / 8; i++)
+        addrs[i] = btt_long_ra[i * 8] - 4;
+    int found = 0;
+    void cb(void *user, backtrace_frame_t *frame)
+    {
+        if (ctx->result == TEST_FAILED) return;
+        ASSERT_EQUAL_STR("btt_long", frame->func, "wrong function at 0x%08lx", frame->addr);
+        ASSERT_EQUAL_HEX(frame->addr - frame->func_offset, (uint32_t)btt_long, "wrong function start at 0x%08lx", frame->addr);
+        found++;
+    }
+    backtrace_symbols_cb(addrs, BTT_LONG_CALLS / 8, 0, cb, NULL);
+    if (ctx->result == TEST_FAILED) return;
+    ASSERT_EQUAL_SIGNED(found, BTT_LONG_CALLS / 8, "wrong number of frames");
 }
 
 void test_backtrace_analyze(TestContext *ctx)

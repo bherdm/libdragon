@@ -216,7 +216,9 @@
  *         *   If `CurrAddr > SearchAddr`: Stop. The *previous* valid symbol is the match.
  *         *   Select class state with `sid = IsInline ? 1 : 0`.
  *         *   Update `File[sid]`, `Func[sid]`, `Line[sid]` based on flags and VarInts.
- *         *   Keep track of the "Best Match" seen so far.
+ *         *   Keep track of the "Best Match" seen so far: the last function start, or, in a chunk
+ *             that starts inside a function, that function (its first non-inline symbol's, starting
+ *             `FirstFuncOff` bytes before the chunk) until the chunk reaches a function start.
  *
  * ### Algorithm 2: String Fetch
  *
@@ -464,11 +466,13 @@ int symt_find_symbol(symtable_header_t *symt, uint32_t addr, symtable_entry_t *e
         uint32_t sym_addr = cur_addr + delta_addr;
         
         if (is_func) last_func_addr = sym_addr;
-        
-        // If this is the function start, record it. In case the exact symbol
-        // is not found, ee will return this approximation (function start + offset)
-        if (sym_addr < addr && is_func) {
-            last_func_addr = sym_addr;
+
+        // Record the function containing addr: in case the exact symbol is not
+        // found, we will return this approximation (function start + offset).
+        // It's the last function start before addr or, until the chunk has one,
+        // the function the chunk starts inside, FirstFuncOff bytes before it,
+        // named by the chunk's first non-inline symbol.
+        if (sym_addr < addr && (is_func || (!found && !is_inline && last_func_addr))) {
             entry[0].func_sidx = cur_func[0];
             entry[0].file_sidx = cur_file[0];
             entry[0].line = 0;

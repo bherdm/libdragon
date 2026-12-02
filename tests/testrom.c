@@ -299,6 +299,7 @@ static const struct Testsuite
 	TEST_FUNC(test_backtrace_exception_leaf,   0, TEST_FLAGS_NO_BENCHMARK),
 	TEST_FUNC(test_backtrace_exception_fp,     0, TEST_FLAGS_NO_BENCHMARK),
 	TEST_FUNC(test_backtrace_invalidptr,       0, TEST_FLAGS_NO_BENCHMARK),
+	TEST_FUNC(test_backtrace_chunk_in_function, 0, TEST_FLAGS_NO_BENCHMARK),
 	TEST_FUNC(test_rspq_cmd_single,          0, TEST_FLAGS_NO_BENCHMARK),
 	TEST_FUNC(test_rspq_cmd_multiple,        0, TEST_FLAGS_NO_BENCHMARK),
 	TEST_FUNC(test_rspq_cmd_rapid,           0, TEST_FLAGS_NO_BENCHMARK),
