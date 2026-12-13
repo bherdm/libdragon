@@ -10,6 +10,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <time.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -48,6 +49,12 @@ typedef struct
      * walking.
      */
     int64_t d_size;
+    /** @brief Time of the last modification, in seconds since 1970.
+     *
+     * The same value as stat's st_mtime for the entry. 0 if the filesystem
+     * does not record it (for instance, DragonFS).
+     */
+    time_t d_mtime;
     /** @brief Opaque cookie used to continue walking. */
     uint32_t d_cookie;
 } dir_t;

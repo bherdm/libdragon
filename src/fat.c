@@ -83,6 +83,13 @@ static time_t fat_time_utc(int year, int mon, int mday, int hour, int min, int s
 	return (time_t)days * 86400 + hour * 3600 + min * 60 + sec;
 }
 
+/** @brief The modification time of a file, as stat and the directory walk give it. */
+static time_t fat_mtime(const FILINFO *fno)
+{
+	return fat_time_utc((fno->fdate >> 9) + 1980, (fno->fdate >> 5) & 0x0F, fno->fdate & 0x1F,
+		fno->ftime >> 11, (fno->ftime >> 5) & 0x3F, (fno->ftime & 0x1F) << 1);
+}
+
 /** @brief FatFS API: read the current time from the RTC using standard C functions. */
 DWORD get_fattime(void)
 {
@@ -226,8 +233,7 @@ static int __fat_stat(char *name, struct stat *st, int volid)
 		return -1;
 	}
 	__fat_stat_fill(fno.fsize, fno.fattrib, st);
-	st->st_mtim.tv_sec = fat_time_utc((fno.fdate >> 9) + 1980, (fno.fdate >> 5) & 0x0F, fno.fdate & 0x1F,
-		fno.ftime >> 11, (fno.ftime >> 5) & 0x3F, (fno.ftime & 0x1F) << 1);
+	st->st_mtim.tv_sec = fat_mtime(&fno);
 	st->st_mtim.tv_nsec = 0;
 	return 0;
 }
@@ -360,6 +366,7 @@ static int __fat_findnext(dir_t *dir)
 	else
 		dir->d_type = DT_REG;
 	dir->d_size = info.fsize;
+	dir->d_mtime = fat_mtime(&info);
 	return 0;
 }
 
