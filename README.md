@@ -29,6 +29,7 @@ bherdm
     - Framebuffer reuse
     - Z-buffer freeing
 - SC64 USB host detection
+- File times in SD-card folder listings
 - BlueRetroForever API
     - Pairing and disconnecting
     - Status
